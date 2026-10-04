@@ -29,7 +29,7 @@ logger = logging.getLogger("AwtrixDispatcher")
 load_dotenv()
 
 AWTRIX_IP = os.getenv("AWTRIX_IP")
-UPDATE_INTERVAL = int(os.getenv("UPDATE_INTERVAL", 600))
+UPDATE_INTERVAL = int(os.getenv("UPDATE_INTERVAL", 300))
 APP_SWITCH_INTERVAL = int(os.getenv("APP_SWITCH_INTERVAL", 10))
 
 def send_to_awtrix(payload):
@@ -42,7 +42,7 @@ def send_to_awtrix(payload):
     url = f"http://{AWTRIX_IP}/api/custom?name={app_name}"
     
     try:
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=10)
         response.raise_for_status()
         logger.info(f"Successfully sent {app_name} to AWTRIX: {response.status_code}")
     except Exception as e:
@@ -53,12 +53,12 @@ def load_apps():
     apps = []
     apps_dir = os.path.join(os.path.dirname(__file__), "apps")
     
-    for filename in os.listdir(apps_dir):
+    for filename in sorted(os.listdir(apps_dir)):
         if filename.endswith(".py") and not filename.startswith("__"):
             module_name = f"apps.{filename[:-3]}"
             try:
                 module = importlib.import_module(module_name)
-                if hasattr(module, "run"):
+                if callable(getattr(module, "run", None)):
                     apps.append(module)
                     logger.info(f"Loaded app: {module_name}")
             except Exception as e:
@@ -88,7 +88,7 @@ def main():
             except Exception as e:
                 logger.error(f"Error running app {app.__name__}: {e}")
             
-            # Use configurable interval between apps
+            # Pause between data pushes; screen rotation is managed by AWTRIX.
             time.sleep(APP_SWITCH_INTERVAL)
         
         # Wait for the longer update interval before the next cycle

@@ -40,24 +40,18 @@ def run():
 
     data = get_disruptions()
     
-    if data is None:
-        # Fallback or error state
+    if isinstance(data, dict):
+        disruptions = data.get("disruptions")
+    else:
+        disruptions = data
+
+    if not isinstance(disruptions, list) or not all(isinstance(item, dict) for item in disruptions):
+        logger.warning("NS disruptions are unavailable or invalid.")
         payload["text"] = "NS ERROR"
         payload["color"] = "#FF0000"
         return payload
 
-    # The API returns a list of disruptions if successful
-    # Based on docs: successfully returned a list of disruptions
-    try:
-        if isinstance(data, list):
-            disruption_count = len(data)
-        elif isinstance(data, dict) and "disruptions" in data:
-            disruption_count = len(data["disruptions"])
-        else:
-            # Check if it's a single object or something else
-            disruption_count = 0
-    except:
-        disruption_count = 0
+    disruption_count = len(disruptions)
 
     if disruption_count > 0:
         payload["text"] = f"{disruption_count} DSRP"

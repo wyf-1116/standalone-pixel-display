@@ -1,4 +1,5 @@
 import os
+import logging
 import requests
 from dotenv import load_dotenv
 
@@ -8,16 +9,19 @@ load_dotenv()
 WEATHER_API_KEY = os.getenv("WEATHER_API_KEY")
 CITY = os.getenv("CITY", "London")
 COUNTRY_CODE = os.getenv("COUNTRY_CODE", "GB")
+logger = logging.getLogger("AwtrixDispatcher")
 
 def get_weather():
     """Fetch weather data from OpenWeatherMap."""
-    url = f"http://api.openweathermap.org/data/2.5/weather?q={CITY},{COUNTRY_CODE}&appid={WEATHER_API_KEY}&units=metric"
+    url = "https://api.openweathermap.org/data/2.5/weather"
+    params = {"q": f"{CITY},{COUNTRY_CODE}", "appid": WEATHER_API_KEY, "units": "metric"}
     try:
-        response = requests.get(url)
+        response = requests.get(url, params=params, timeout=10)
         response.raise_for_status()
         return response.json()
     except Exception as e:
-        print(f"Error fetching weather: {e}")
+        # Request exceptions can contain the URL and API key.
+        logger.error("Error fetching weather (%s).", type(e).__name__)
         return None
 
 def get_weather_icon(condition_code):

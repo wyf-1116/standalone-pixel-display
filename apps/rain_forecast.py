@@ -1,12 +1,14 @@
 import os
 import requests
 import datetime
+import logging
 from dotenv import load_dotenv
 
 load_dotenv()
 
 LAT = os.getenv("LAT", "52.38475")
 LON = os.getenv("LON", "5.27685")
+logger = logging.getLogger("AwtrixDispatcher")
 
 def get_rain_data():
     """Fetch rain data from Buienradar."""
@@ -16,30 +18,43 @@ def get_rain_data():
         response.raise_for_status()
         return response.text
     except Exception as e:
-        print(f"Error fetching Buienradar data: {e}")
+        logger.error("Error fetching Buienradar data: %s", e)
         return None
 
 def parse_rain_data(data):
     """Parse Buienradar raintext format (PPP|HH:mm)."""
-    if not data:
+    if not isinstance(data, str) or not data.strip():
         return None
-        
-    lines = data.strip().split("\n")
-    for line in lines:
-        if "|" in line:
-            ppp_str, time_str = line.split("|")
-            try:
-                ppp = int(ppp_str)
-                if ppp > 0:
-                    return ppp, time_str
-            except ValueError:
-                continue
-    return 0, None
+
+    first_rain = None
+    for line in data.strip().splitlines():
+        try:
+            ppp_str, time_str = line.strip().split("|")
+            if len(ppp_str) != 3 or not ppp_str.isascii() or not ppp_str.isdecimal():
+                return None
+            ppp = int(ppp_str)
+            if not 0 <= ppp <= 255 or len(time_str) != 5:
+                return None
+            datetime.datetime.strptime(time_str, "%H:%M")
+        except ValueError:
+            return None
+        if ppp > 0 and first_rain is None:
+            first_rain = (ppp, time_str)
+    return first_rain if first_rain is not None else (0, None)
 
 def run():
     """Main entry point for the Rain Forecast app."""
     raw_data = get_rain_data()
-    ppp, rain_time = parse_rain_data(raw_data)
+    rain_data = parse_rain_data(raw_data)
+    if rain_data is None:
+        logger.warning("Rain forecast is unavailable or invalid.")
+        return {
+            "name": "rain_forecast",
+            "text": "RAIN ERROR",
+            "icon": 65260,
+            "color": "#FF0000"
+        }
+    ppp, rain_time = rain_data
     
     if ppp > 0:
         # Heaviness mapping

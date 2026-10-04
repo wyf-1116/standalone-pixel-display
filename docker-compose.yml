@@ -1,12 +1,34 @@
-version: '3.8'
-
 services:
   pixel-display:
     build: .
+    image: standalone-pixel-display:nas
+    platform: linux/amd64
     container_name: standalone-pixel-display
     restart: unless-stopped
+    environment:
+      - TZ=${TZ:-Europe/Amsterdam}
+      - CODEX_USAGE_FILE=/app/codex-usage/codex_usage.json
     env_file:
       - .env
     volumes:
       - ./logs:/app/logs
       - ./apps:/app/apps
+      - /etc/localtime:/etc/localtime:ro
+      - codex-usage:/app/codex-usage:ro
+    depends_on:
+      - codex-usage
+
+  codex-usage:
+    build: .
+    image: standalone-pixel-display:nas
+    platform: linux/amd64
+    container_name: standalone-pixel-display-codex-usage
+    restart: unless-stopped
+    command: ["python", "scripts/codex_usage_exporter.py", "--watch", "--interval", "60", "--output", "/data/codex_usage.json"]
+    volumes:
+      - codex-auth:/root/.codex
+      - codex-usage:/data
+
+volumes:
+  codex-auth:
+  codex-usage:
