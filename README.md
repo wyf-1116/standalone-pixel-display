@@ -10,7 +10,7 @@ A Python-based framework for displaying dynamic information (Weather, NS Disrupt
 - **Weather Integration**: Fetches real-time weather and temperature from OpenWeatherMap.
 - **NS Disruptions**: Displays train disruption counts from the Dutch Railways (NS) API.
 - **Rain Forecast**: Shows the first forecast rain time and intensity using Buienradar, or `DRY` if no rain is forecast.
-- **Chinese Calendar**: Displays traditional Chinese calendar dates.
+- **Chinese Calendar**: Displays the lunar date as `MM-DD` (e.g. `08-25`) with icon `74462`.
 - **Codex Quotas**: Displays remaining 5-hour and weekly account quotas with icon `52649` (`85% 5H`, `90% WK`).
 - **EUR/CNY Quote**: Displays the latest CNY price of 1 EUR with icon `21150`, rounded to two decimals (e.g. `7.53`).
 - **Docker Support**: Easy deployment using Docker and Docker Compose.
