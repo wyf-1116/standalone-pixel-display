@@ -1,6 +1,6 @@
 # Standalone Pixel Display
 
-For Synology DS1522 deployment and first-time Codex login, see [the Chinese NAS guide](docs/SYNOLOGY.md).
+For Synology DS1522 deployment, Codex login, and DeepSeek balance setup, follow [the Chinese GUI-only NAS guide](docs/SYNOLOGY.md). All NAS steps use File Station and Container Manager; SSH is not required or assumed.
 
 A Python-based framework for displaying dynamic information (Weather, NS Disruptions, Rain Forecast, Chinese Calendar) on an AWTRIX 3 / Pixel Display.
 
@@ -12,6 +12,7 @@ A Python-based framework for displaying dynamic information (Weather, NS Disrupt
 - **Rain Forecast**: Shows the first forecast rain time and intensity using Buienradar, or `DRY` if no rain is forecast.
 - **Chinese Calendar**: Displays the lunar date as `MM-DD` (e.g. `08-25`) with icon `74462`.
 - **Codex Quotas**: Displays remaining 5-hour and weekly account quotas with icon `52649` (`85% 5H`, `90% WK`).
+- **DeepSeek Balance**: Displays the total DeepSeek API balance in CNY with icon `77050` (e.g. `¥110.00`).
 - **EUR/CNY Quote**: Displays the latest CNY price of 1 EUR with icon `21150`, rounded to two decimals (e.g. `7.53`).
 - **Docker Support**: Easy deployment using Docker and Docker Compose.
 
@@ -22,6 +23,7 @@ A Python-based framework for displaying dynamic information (Weather, NS Disrupt
 - API Keys:
   - [OpenWeatherMap](https://openweathermap.org/api) (for weather data)
   - [NS API Portal](https://apiportal.ns.nl/) (for train disruptions)
+  - [DeepSeek Platform](https://platform.deepseek.com/) (for account balance)
 
 ## setup
 
@@ -51,10 +53,14 @@ Create a `.env` file in the root directory and add your configuration (see `.env
 | `LON` | Longitude for Buienradar rain forecast. | `5.27` |
 | `CODEX_USAGE_FILE` | Credential-free quota snapshot path. Compose sets this to the shared volume. | `/app/codex-usage/codex_usage.json` in Compose; project `logs/codex_usage.json` for direct Python runs |
 | `CODEX_USAGE_MAX_AGE` | Maximum age in seconds before a quota snapshot displays `N/A`. | `180` |
+| `DEEPSEEK_BALANCE_FILE` | Credential-free balance snapshot path. Compose sets this to the shared volume. | `/app/deepseek-balance/deepseek_balance.json` in Compose; project `logs/deepseek_balance.json` for direct Python runs |
+| `DEEPSEEK_BALANCE_MAX_AGE` | Maximum age in seconds before a balance snapshot displays `DS N/A`. | `600` |
 
 Apps are loaded once at startup in filename order. Restart the service after adding or editing a module. AWTRIX manages screen rotation and display duration.
 
-With seven apps and the default intervals, each app refreshes approximately every `7 * 10 + 300 = 370` seconds, plus network request time. Requests use a 10-second timeout. Unavailable or invalid rain/NS data displays a red `RAIN ERROR`/`NS ERROR` message instead of a clear-weather or no-disruption message.
+The DeepSeek API key is not stored in `.env`, because that file is passed to the main display container. Copy `.env.deepseek.example` to `.env.deepseek` and set `DEEPSEEK_API_KEY` there instead; only the `deepseek-balance` service reads that file.
+
+With eight apps and the default intervals, each app refreshes approximately every `8 * 10 + 300 = 380` seconds, plus network request time. Requests use a 10-second timeout. Unavailable or invalid rain/NS data displays a red `RAIN ERROR`/`NS ERROR` message instead of a clear-weather or no-disruption message.
 
 ### 3. Running with Python
 ```bash
@@ -71,35 +77,37 @@ python main.py
 
 ### 4. Running with Docker
 
-The same image runs two services: `pixel-display` fetches display data and sends it to AWTRIX; `codex-usage` refreshes account quotas every 60 seconds using the official Linux Codex CLI. Both run on the NAS independently of any Mac or desktop app.
+The same image runs three services: `pixel-display` fetches display data and sends it to AWTRIX; `codex-usage` refreshes account quotas every 60 seconds using the official Linux Codex CLI; `deepseek-balance` refreshes the DeepSeek balance every 300 seconds. All run on the NAS independently of any Mac or desktop app.
 
-For Synology DS1522 (x86_64), build on the NAS or build the image on another computer for `linux/amd64`:
+To build a `linux/amd64` image on a local or generic Docker host:
+
+For Synology, use the [GUI-only NAS guide](docs/SYNOLOGY.md) instead of running the Docker commands in this README. The commands below are for local or generic Docker hosts; do not enable SSH on the NAS to use them.
 
 ```bash
-docker buildx build --platform linux/amd64 --load -t standalone-pixel-display:nas .
+docker buildx build --platform linux/amd64 --load -t standalone-pixel-display:nas-deepseek .
 ```
 
-Before the first start, complete the one-time Codex login described below. Then start both services:
+Before the first start, complete the one-time Codex login and create `.env.deepseek` as described below. Then start all three services:
 
 ```bash
 docker compose up -d
 ```
 
-To build directly on a NAS that does not have Buildx, use `docker compose build` instead. To transfer a prebuilt image, export/import it, then place this project's `docker-compose.yml`, `.env` and `apps/` in the same NAS project directory:
+To transfer a prebuilt image to another generic Docker host, export it here and load it there; also place this project's `docker-compose.yml`, `.env`, `.env.deepseek` and `apps/` in that project's directory:
 
 ```bash
 # On the build computer
-docker save -o standalone-pixel-display-nas-amd64.tar standalone-pixel-display:nas
+docker save -o standalone-pixel-display-nas-amd64.tar standalone-pixel-display:nas-deepseek
 
-# On the NAS (or import the archive in Container Manager)
+# On the other Docker host
 docker load -i standalone-pixel-display-nas-amd64.tar
 ```
 
-### 5. Codex login on the NAS
+### 5. Codex login with Docker
 
 The quota apps require the same ChatGPT account whose Codex limits you want to display. An OpenAI API key does not provide the subscription's 5-hour and weekly limits.
 
-Enable device code login in your ChatGPT security settings, then run this in the NAS project directory:
+For Synology, open the `codex-usage` container's browser terminal in Container Manager as described in the [GUI-only NAS guide](docs/SYNOLOGY.md). On a generic Docker host, enable device code login in your ChatGPT security settings and run:
 
 ```bash
 docker compose run --rm codex-usage codex login --device-auth
@@ -111,7 +119,7 @@ The exporter calls the official [`account/rateLimits/read` App Server method](ht
 
 Quota display updates on the normal app cycle. It uses the `codex` bucket and identifies the 300-minute and 10080-minute windows by duration, not calendar dates. Before login, after a failed refresh, or when a quota window has expired, missing/stale data displays red `N/A 5H` / `N/A WK`. The refresher retries every minute without stopping the other apps.
 
-Check login, refresh logs and display logs on the NAS:
+On a generic Docker host, check login, refresh logs, and display logs with:
 
 ```bash
 docker compose run --rm codex-usage codex login status
@@ -121,7 +129,31 @@ docker compose logs --tail 30 pixel-display
 
 For direct Python runs outside Docker, install and sign in to Codex CLI, then run `python scripts/codex_usage_exporter.py --watch` alongside `python main.py`.
 
-### 6. Exchange-rate data
+### 6. DeepSeek balance with Docker
+
+The DeepSeek app uses the official [`GET /user/balance`](https://api-docs.deepseek.com/api/get-user-balance/) endpoint. Create an API key on [DeepSeek Platform](https://platform.deepseek.com/), copy `.env.deepseek.example` to `.env.deepseek` in the project directory, and replace the placeholder. On Synology, create and edit `.env.deepseek` with File Station as described in the [GUI-only NAS guide](docs/SYNOLOGY.md):
+
+```dotenv
+DEEPSEEK_API_KEY=sk-...
+```
+
+Keep this key out of `.env`: `pixel-display` loads `.env`, while `.env.deepseek` is passed only to the `deepseek-balance` container. That service queries the account, removes account and credential fields, and writes only `is_available`, the CNY `total_balance`, and an update timestamp to the `deepseek-balance` volume. The display container mounts that volume read-only and cannot read the API key.
+
+The display shows the CNY `total_balance` returned by the API, rounded to two decimals and prefixed with `¥` (`¥110.00`). It does not convert currencies and ignores balance entries in other currencies. The separate EUR/CNY quote app and the Codex quota apps are unchanged. A balance the API marks unavailable is shown in red; missing, invalid, or stale data displays red `DS N/A`. On a generic Docker host, check the exporter and display logs with:
+
+```bash
+docker compose logs --tail 30 deepseek-balance
+docker compose logs --tail 30 pixel-display
+```
+
+For direct Python runs outside Docker, set `DEEPSEEK_API_KEY` in the environment of the exporter only and run it alongside `main.py`:
+
+```bash
+DEEPSEEK_API_KEY=sk-... python scripts/deepseek_balance_exporter.py --watch --interval 300
+python main.py
+```
+
+### 7. Exchange-rate data
 
 The EUR/CNY app retrieves the latest `EURCNY=X` market quote from [Yahoo Finance](https://finance.yahoo.com/quote/EURCNY=X/) on each app cycle, without an API key. This is a market quote rather than a bank's retail conversion rate. Provider delays may apply. On weekends and market closures it displays the most recent quote; quotes older than four days and request failures display red `FX ERROR`. It rounds to two decimal places and omits trailing zeroes (`7.50` becomes `7.5`).
 
@@ -135,9 +167,14 @@ The EUR/CNY app retrieves the latest `EURCNY=X` market quote from [Yahoo Finance
   - `chinese_calendar.py`: Chinese calendar information.
   - `codex_5h.py`: Codex 5-hour remaining quota.
   - `codex_weekly.py`: Codex weekly remaining quota.
+  - `deepseek_balance.py`: DeepSeek total account balance.
+  - `__deepseek_balance.py`: DeepSeek snapshot validation, persistence format, and display payload.
   - `eur_cny.py`: Latest EUR/CNY market quote.
 - `scripts/codex_usage_exporter.py`: Container quota reader with automatic retry and periodic refresh.
+- `scripts/deepseek_balance_exporter.py`: DeepSeek balance reader with atomic snapshot publishing and periodic refresh.
 - `.env`: (Ignored by git) Local configuration and API keys.
+- `.env.deepseek`: (Ignored by git) DeepSeek API key, read only by the `deepseek-balance` service.
+- `.env.deepseek.example`: Template for creating `.env.deepseek`.
 
 ## Tests
 

@@ -1,13 +1,14 @@
 services:
   pixel-display:
     build: .
-    image: standalone-pixel-display:nas
+    image: standalone-pixel-display:nas-deepseek
     platform: linux/amd64
     container_name: standalone-pixel-display
     restart: unless-stopped
     environment:
       - TZ=${TZ:-Europe/Amsterdam}
       - CODEX_USAGE_FILE=/app/codex-usage/codex_usage.json
+      - DEEPSEEK_BALANCE_FILE=/app/deepseek-balance/deepseek_balance.json
     env_file:
       - .env
     volumes:
@@ -15,12 +16,14 @@ services:
       - ./apps:/app/apps
       - /etc/localtime:/etc/localtime:ro
       - codex-usage:/app/codex-usage:ro
+      - deepseek-balance:/app/deepseek-balance:ro
     depends_on:
       - codex-usage
+      - deepseek-balance
 
   codex-usage:
     build: .
-    image: standalone-pixel-display:nas
+    image: standalone-pixel-display:nas-deepseek
     platform: linux/amd64
     container_name: standalone-pixel-display-codex-usage
     restart: unless-stopped
@@ -29,6 +32,19 @@ services:
       - codex-auth:/root/.codex
       - codex-usage:/data
 
+  deepseek-balance:
+    build: .
+    image: standalone-pixel-display:nas-deepseek
+    platform: linux/amd64
+    container_name: standalone-pixel-display-deepseek-balance
+    restart: unless-stopped
+    command: ["python", "scripts/deepseek_balance_exporter.py", "--watch", "--interval", "300", "--output", "/data/deepseek_balance.json"]
+    env_file:
+      - .env.deepseek
+    volumes:
+      - deepseek-balance:/data
+
 volumes:
   codex-auth:
   codex-usage:
+  deepseek-balance:

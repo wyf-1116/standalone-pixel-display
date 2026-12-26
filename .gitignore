@@ -1,5 +1,6 @@
 # Environment variables
 .env
+.env.deepseek
 
 # Python
 __pycache__/
